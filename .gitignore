@@ -1,0 +1,3 @@
+# Passwords and keys: never commit
+.env
+insights.env

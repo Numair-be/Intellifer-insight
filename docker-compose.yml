@@ -1,0 +1,50 @@
+# Server (WSL2 Docker, next to Plane). IIS forwards https://projects.corp.intellifer.com/insights to host port 5090.
+#   cat intellifer-insights.tar.part* | docker load
+#   cp insights.env.example insights.env   # fill in the values; keep this file off git and out of the image
+#   docker compose up -d
+name: intellifer-insights
+
+services:
+  insights-web:
+    image: intellifer-insights:latest
+    restart: unless-stopped
+    ports:
+      - "5090:8080"
+    env_file: insights.env
+    volumes:
+      - insights-keys:/home/app/.aspnet/DataProtection-Keys
+    depends_on:
+      insights-db:
+        condition: service_healthy
+    networks:
+      - default
+      - plane # reaches Plane's API at http://api:8000
+
+  # Turns report HTML into PDF (headless Chromium). Internal only: no ports published.
+  insights-pdf:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command: ["gotenberg", "--chromium-disable-javascript=false", "--api-timeout=60s"]
+
+  insights-db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: insights
+      POSTGRES_USER: insights
+      POSTGRES_PASSWORD: ${INSIGHTS_DB_PASSWORD:?Set INSIGHTS_DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insights -d insights"]
+      interval: 5s
+      retries: 10
+    volumes:
+      - insights-db:/var/lib/postgresql/data
+
+networks:
+  plane:
+    external: true
+    name: plane-community_default
+
+volumes:
+  insights-db:
+  insights-keys:
